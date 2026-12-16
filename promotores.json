@@ -1,0 +1,18 @@
+{
+  "promotores": [
+    {
+      "nome": "Pamela",
+      "codigo_acesso": "PAMELA2026",
+      "ativo": true,
+      "cidades": []
+    }
+  ],
+  "avisos": [
+    {
+      "id": "aviso-inicial",
+      "para": "todos",
+      "texto": "Bem-vindo ao sistema de rotas. Confira suas lojas do dia e registre as fotos antes e depois.",
+      "data": "2026-12-16"
+    }
+  ]
+}
