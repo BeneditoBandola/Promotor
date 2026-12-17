@@ -65,7 +65,7 @@ function mostrarBuscaLoja(box){
 }
 
 function mostrarValidade(box,loja){
-  box.innerHTML='<strong>⚠️ Produto com validade curta</strong><br><label>1. Procure o produto pelo nome ou código</label>';
+  box.innerHTML='<strong>⚠️ Produto com validade curta</strong><br><label>1. Procure o produto Royal Canin pelo nome, código ou 6 últimos dígitos do código de barras</label>';
   const inp=document.createElement('input');inp.placeholder='Digite parte do nome ou o código...';box.appendChild(inp);
   const btnBusca=document.createElement('button');btnBusca.className='verde';btnBusca.textContent='🔍 Buscar produto';box.appendChild(btnBusca);
   const resultados=document.createElement('div');box.appendChild(resultados);
@@ -75,10 +75,12 @@ function mostrarValidade(box,loja){
     if(termo.length<2){alert('Digite pelo menos 2 letras do nome ou o código do produto.');return}
     resultados.innerHTML='<p>Buscando...</p>';
     try{
-      const r=await fetch(PONTE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'buscar_produtos',termo})});
-      const d=await r.json();
-      if(!d.ok){resultados.innerHTML='<p>'+(d.erro||'Não consegui buscar.')+'</p>';return}
-      if(!d.produtos.length){resultados.innerHTML='<p>Nenhum produto encontrado.'+(d.mensagem?' '+d.mensagem:'')+'</p>';}
+      if(!window._produtosRoyal){const r=await fetch('produtos.json',{cache:'no-store'});window._produtosRoyal=r.ok?await r.json():[]}
+      const semAcento=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+      const termoLimpo=semAcento(termo);
+      const achados=window._produtosRoyal.filter(pr=>semAcento(pr.nome).includes(termoLimpo)||String(pr.codigo).startsWith(termo)||String(pr.sku).includes(termo)).slice(0,20);
+      const d={ok:true,produtos:achados};
+      if(!d.produtos.length){resultados.innerHTML='<p>Nenhum produto Royal Canin encontrado. Se for Mars, toque em “Não achei o produto, vou escrever”.</p>';}
       else resultados.innerHTML='<p>Toque no produto certo:</p>';
       const btnManual=document.createElement('button');btnManual.className='secundario';btnManual.textContent='✍️ Não achei o produto, vou escrever';
       btnManual.onclick=()=>{
