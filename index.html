@@ -63,6 +63,82 @@ function mostrarBuscaLoja(box){
     }catch(e){resultados.innerHTML='<p>Não consegui buscar. Confira a internet.</p>'}
   };
 }
+
+function mostrarValidade(box,loja){
+  box.innerHTML='<strong>⚠️ Produto com validade curta</strong><br><label>1. Procure o produto pelo nome ou código</label>';
+  const inp=document.createElement('input');inp.placeholder='Digite parte do nome ou o código...';box.appendChild(inp);
+  const btnBusca=document.createElement('button');btnBusca.className='verde';btnBusca.textContent='🔍 Buscar produto';box.appendChild(btnBusca);
+  const resultados=document.createElement('div');box.appendChild(resultados);
+  const form=document.createElement('div');box.appendChild(form);
+  btnBusca.onclick=async()=>{
+    const termo=inp.value.trim();
+    if(termo.length<2){alert('Digite pelo menos 2 letras do nome ou o código do produto.');return}
+    resultados.innerHTML='<p>Buscando...</p>';
+    try{
+      const r=await fetch(PONTE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'buscar_produtos',termo})});
+      const d=await r.json();
+      if(!d.ok){resultados.innerHTML='<p>'+(d.erro||'Não consegui buscar.')+'</p>';return}
+      if(!d.produtos.length){resultados.innerHTML='<p>Nenhum produto encontrado.'+(d.mensagem?' '+d.mensagem:'')+'</p>';}
+      else resultados.innerHTML='<p>Toque no produto certo:</p>';
+      const btnManual=document.createElement('button');btnManual.className='secundario';btnManual.textContent='✍️ Não achei o produto, vou escrever';
+      btnManual.onclick=()=>{
+        resultados.innerHTML='';
+        form.innerHTML='<label>Nome do produto (escreva como está na embalagem)</label>';
+        const nomeManual=document.createElement('input');nomeManual.placeholder='Ex.: Pedigree Adulto 10,1kg';form.appendChild(nomeManual);
+        const rotCod=document.createElement('label');rotCod.textContent='Código do produto (se tiver na embalagem)';form.appendChild(rotCod);
+        const codManual=document.createElement('input');codManual.placeholder='Código, se souber';form.appendChild(codManual);
+        const rotForn=document.createElement('label');rotForn.textContent='Fornecedor';form.appendChild(rotForn);
+        const fornManual=document.createElement('select');fornManual.style.width='100%';fornManual.style.fontSize='17px';fornManual.style.padding='14px';fornManual.style.borderRadius='12px';
+        ['Mars','Royal Canin'].forEach(f=>{const o=document.createElement('option');o.value=f;o.textContent=f;fornManual.appendChild(o)});
+        form.appendChild(fornManual);
+        const btnContinuar=document.createElement('button');btnContinuar.className='verde';btnContinuar.textContent='Continuar';
+        btnContinuar.onclick=()=>{
+          if(!nomeManual.value.trim()){alert('Escreva o nome do produto.');return}
+          montarFormularioValidade(form,loja,{nome:nomeManual.value.trim(),codigo:codManual.value.trim()||'sem código',fornecedor:fornManual.value});
+        };
+        form.appendChild(btnContinuar);
+      };
+      resultados.appendChild(btnManual);
+      d.produtos.forEach(prod=>{
+        const b=document.createElement('button');b.className='secundario';
+        b.innerHTML='<strong>'+prod.nome+'</strong><br><small>'+prod.fornecedor+' — cód. '+prod.codigo+'</small>';
+        b.onclick=()=>{
+          resultados.innerHTML='';
+          montarFormularioValidade(form,loja,prod);
+        };
+        resultados.appendChild(b);
+      });
+    }catch(e){resultados.innerHTML='<p>Não consegui buscar. Confira a internet.</p>'}
+  };
+}
+
+function montarFormularioValidade(form,loja,prod){
+          form.innerHTML='<p><strong>'+prod.nome+'</strong><br><small>'+prod.fornecedor+' — cód. '+prod.codigo+'</small></p><label>2. Data de vencimento</label>';
+          const venc=document.createElement('input');venc.type='date';form.appendChild(venc);
+          const rotQ=document.createElement('label');rotQ.textContent='3. Quantidade na loja';form.appendChild(rotQ);
+          const qtd=document.createElement('input');qtd.type='number';qtd.min='1';qtd.placeholder='Ex.: 12';form.appendChild(qtd);
+          const rotF=document.createElement('label');rotF.textContent='4. Foto do produto mostrando a data (obrigatória)';form.appendChild(rotF);
+          const foto=document.createElement('input');foto.type='file';foto.accept='image/*';foto.capture='environment';form.appendChild(foto);
+          const rotObs=document.createElement('label');rotObs.textContent='5. Observação (opcional)';form.appendChild(rotObs);
+          const obsVal=document.createElement('textarea');obsVal.placeholder='Ex.: está na prateleira de cima, o gerente já sabe...';form.appendChild(obsVal);
+          const btnEnviar=document.createElement('button');btnEnviar.className='verde';btnEnviar.textContent='⚠️ Enviar alerta de validade ao gestor';form.appendChild(btnEnviar);
+          btnEnviar.onclick=()=>{
+            if(!venc.value){alert('Informe a data de vencimento.');return}
+            if(!qtd.value||Number(qtd.value)<1){alert('Informe a quantidade na loja.');return}
+            if(!foto.files.length){alert('A foto do produto é obrigatória.');return}
+            btnEnviar.disabled=true;btnEnviar.textContent='Enviando...';
+            const leitor=new FileReader();
+            leitor.onload=()=>{reduzirFoto(leitor.result,async fotoLeve=>{
+              try{
+                const rr=await fetch(PONTE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'enviar_validade',promotor:promotorAtual.nome,data:rotaAtual.data,codigo_loja:String(loja.codigo),nome_loja:loja.nome,fornecedor:prod.fornecedor,codigo_produto:String(prod.codigo),produto:prod.nome,vencimento:venc.value.split('-').reverse().join('/'),quantidade:qtd.value,observacao:obsVal.value.trim(),imagem_base64:fotoLeve.split(',')[1]})});
+                const dd=await rr.json();
+                if(dd.ok){alert('Alerta de validade enviado ao gestor. Obrigado!');form.innerHTML=''}
+                else{alert(dd.erro||'Não consegui enviar o alerta.');btnEnviar.disabled=false;btnEnviar.textContent='⚠️ Enviar alerta de validade ao gestor'}
+              }catch(e){alert('Não consegui enviar o alerta. Confira a internet.');btnEnviar.disabled=false;btnEnviar.textContent='⚠️ Enviar alerta de validade ao gestor'}
+            })};
+            leitor.readAsDataURL(foto.files[0]);
+          };
+}
 async function carregarSolicitacoesGestor(){const box=$('solicitacoes-gestor');if(!box)return;try{const r=await fetch(PONTE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'listar_solicitacoes',chave_gestor:localStorage.getItem('chave_gestor')||'',data:$('data-gestor').value})});const d=await r.json();if(!d.ok||!d.solicitacoes.length){box.innerHTML='<p>Nenhum pedido neste dia.</p>';return}box.innerHTML='';for(const sol of d.solicitacoes){const div=document.createElement('div');div.className='loja';div.innerHTML='<strong>'+sol.promotor+'</strong> pediu: <strong>'+sol.nome_loja+'</strong>'+(sol.cidade_loja?'<br>'+(sol.endereco_loja||'')+' '+(sol.bairro_loja||'')+' — '+sol.cidade_loja:'')+(sol.motivo?'<br>Motivo: '+sol.motivo:'')+'<br>Status: '+(sol.status==='aprovado'?'✅ Autorizado':sol.status==='negado'?'🚫 Negado':'⏳ Pendente');if(sol.status==='pendente'){for(const decisao of['aprovado','negado']){const b=document.createElement('button');b.className=decisao==='aprovado'?'verde pequeno':'secundario pequeno';b.textContent=decisao==='aprovado'?'✅ Autorizar e adicionar':'🚫 Negar';b.onclick=async()=>{b.disabled=true;try{const rr=await fetch(PONTE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'responder_solicitacao',chave_gestor:localStorage.getItem('chave_gestor')||'',data:$('data-gestor').value,promotor:sol.promotor,id:sol.id,decisao})});const dd=await rr.json();alert(dd.mensagem||dd.erro||'Pronto.');carregarSolicitacoesGestor()}catch(e){alert('Não consegui responder. Confira a internet.');b.disabled=false}};div.appendChild(b)}}box.appendChild(div)}}catch(e){box.innerHTML='<p>Não consegui carregar os pedidos agora.</p>'}}
 async function desenharRota(){const box=$('lojas');box.innerHTML='';if(rotaAtual?.lojas?.length){const fotos=await todasFotos();const concluidas=rotaAtual.lojas.filter(l=>l.finalizada||fotos.some(f=>String(f.codigo_loja)===String(l.codigo)&&f.data===rotaAtual.data)).length;const prog=document.createElement('p');prog.innerHTML='<strong>Progresso do dia: '+concluidas+' de '+rotaAtual.lojas.length+' lojas com foto registrada</strong>';box.appendChild(prog);const btnTodas=document.createElement('button');btnTodas.className='secundario';btnTodas.textContent=verTodasLojas?'🙈 Esconder a lista de lojas':'👀 Ver todas as lojas do dia';btnTodas.onclick=()=>{verTodasLojas=!verTodasLojas;desenharRota()};box.appendChild(btnTodas);if(verTodasLojas){const lista=document.createElement('div');lista.className='aviso';lista.innerHTML='<strong>Todas as lojas do dia:</strong>'+rotaAtual.lojas.map(l=>'<br>'+(lojaConcluida(l)?'✅':(l===rotaAtual.lojas.find(x=>!lojaConcluida(x))?'▶️':'🔒'))+' '+l.ordem+'. '+l.nome+' — '+(l.cidade||'')).join('');box.appendChild(lista)}const btnPedir=document.createElement('button');btnPedir.className='secundario';btnPedir.textContent='➕ Pedir para adicionar uma loja ao meu roteiro';btnPedir.onclick=()=>mostrarBuscaLoja(boxSol);box.appendChild(btnPedir);const boxSol=document.createElement('div');boxSol.className='aviso';box.appendChild(boxSol);mostrarMinhasSolicitacoes(boxSol)}if(!rotaAtual?.lojas?.length){box.innerHTML='<p>Nenhuma loja nesta rota.</p>';return}const lojaAtual=rotaAtual.lojas.find(l=>!lojaConcluida(l));for(const loja of rotaAtual.lojas){const div=document.createElement('div');div.className='loja';if(loja.finalizada){div.innerHTML=`<h3>✅ ${loja.ordem}. ${loja.nome}</h3><div class="meta">Código: ${loja.codigo}<br>${loja.endereco||''} - ${loja.bairro||''} - ${loja.cidade||''}<br>${loja.tipo_visita||''}<br>🟢 Chegada no cliente: ${loja.chegada||'-'} &nbsp; 🏁 Saída do cliente: ${loja.saida||'-'}<br><strong>Visita concluída e enviada para a Minassal ✓</strong></div>`;const bcF=blocoCompras(loja);if(bcF)div.appendChild(bcF);const gradeF=document.createElement('div');gradeF.className='fotos';gradeF.innerHTML='<p>Carregando fotos...</p>';div.appendChild(gradeF);buscarFotosLoja(loja.codigo).then(d=>{gradeF.innerHTML='';if(!d.fotos||!d.fotos.length){gradeF.innerHTML='<p>Nenhuma foto encontrada para esta loja.</p>';return}for(const foto of d.fotos){const cel=document.createElement('div');cel.className='foto feita';const nomeF=foto.nome.toLowerCase();const fornF=nomeF.includes('royal')?'Royal Canin':(nomeF.includes('mars')?'Mars':'');const rotulo=(fornF?fornF+' — ':'')+(nomeF.includes('depois')?'DEPOIS':(nomeF.includes('antes')?'ANTES':'FOTO'));cel.innerHTML='<strong>'+rotulo+'</strong><img alt="Foto da loja" style="display:block">';cel.querySelector('img').src='data:image/jpeg;base64,'+foto.imagem_base64;gradeF.appendChild(cel)}}).catch(()=>{gradeF.innerHTML='<p>Não consegui carregar as fotos agora. Confira a internet.</p>'});const btnF=document.createElement('button');btnF.textContent='Enviado para a Minassal ✓';btnF.disabled=true;div.appendChild(btnF);box.appendChild(div);continue}if(loja!==lojaAtual){const concluida=lojaConcluida(loja);div.innerHTML='<h3>'+(concluida?'✅':'🔒')+' '+loja.ordem+'. '+loja.nome+'</h3><div class="meta">'+(concluida?'Visita concluída.':'Aguardando: termine a loja atual para abrir esta.')+((loja.chegada||loja.saida)?'<br>🟢 Chegada: '+(loja.chegada||'-')+' &nbsp; 🏁 Saída: '+(loja.saida||'-'):'')+'<br>'+(loja.cidade||'')+'</div>';if(loja.finalizada){const gradeF=document.createElement('div');gradeF.className='fotos';div.appendChild(gradeF);buscarFotosLoja(loja.codigo).then(d=>{for(const foto of (d.fotos||[])){const cel=document.createElement('div');cel.className='foto feita';const rotulo=foto.nome.toLowerCase().includes('depois')?'DEPOIS':(foto.nome.toLowerCase().includes('antes')?'ANTES':'FOTO');cel.innerHTML='<strong>'+rotulo+'</strong><img alt="Foto da loja" style="display:block">';cel.querySelector('img').src='data:image/jpeg;base64,'+foto.imagem_base64;gradeF.appendChild(cel)}}).catch(()=>{})}box.appendChild(div);continue}div.innerHTML=`<h3>${loja.ordem}. ${loja.nome}</h3><div class="meta">Código: ${loja.codigo}<br>${loja.endereco||''} - ${loja.bairro||''} - ${loja.cidade||''}<br>${loja.tipo_visita||''}</div>`;const bc=blocoCompras(loja);if(bc)div.appendChild(bc);const chaveCheck='check|'+rotaAtual.data+'|'+promotorAtual.nome+'|'+loja.codigo;const entradasFoto=[];let btnExtra=null,btnEnviar=null;const chegou=()=>!!JSON.parse(localStorage.getItem(chaveCheck)||'{}').chegada;const avisoTrava=document.createElement('div');avisoTrava.className='aviso';avisoTrava.textContent='🔒 Primeiro aperte “Cheguei na loja” para liberar as fotos desta loja.';div.appendChild(avisoTrava);const chaveNaoVisitada='nao_visitada|'+rotaAtual.data+'|'+promotorAtual.nome+'|'+loja.codigo;const seloNaoVisitada=document.createElement('div');seloNaoVisitada.className='aviso';seloNaoVisitada.style.display='none';div.appendChild(seloNaoVisitada);const mostrarNaoVisitada=()=>{const nv=JSON.parse(localStorage.getItem(chaveNaoVisitada)||'null');if(nv){seloNaoVisitada.style.display='block';seloNaoVisitada.innerHTML='<strong>🚫 Não visitada</strong> às '+nv.hora+'<br>Motivo: '+nv.motivo}else seloNaoVisitada.style.display='none'};mostrarNaoVisitada();const aplicarTrava=()=>{const liberado=chegou();entradasFoto.forEach(i=>i.disabled=!liberado);avisoTrava.style.display=liberado?'none':'block';if(btnExtra)btnExtra.disabled=!liberado;if(btnEnviar&&!btnEnviar.textContent.includes('Enviado'))btnEnviar.disabled=!liberado};for(const forn of fornecedoresDaLoja(loja)){const titulo=document.createElement('p');titulo.innerHTML='<strong>'+forn+'</strong>';div.appendChild(titulo);const grade=document.createElement('div');grade.className='fotos';for(const momento of['antes','depois']){const id=`${rotaAtual.data}|${promotorAtual.nome}|${loja.codigo}|${forn}|${momento}`;const cel=document.createElement('div');cel.className='foto';cel.innerHTML=`<strong>${momento.toUpperCase()}</strong><img alt="Foto ${momento}"><input type="file" accept="image/*" capture="environment">`;const img=cel.querySelector('img'),input=cel.querySelector('input');entradasFoto.push(input);input.disabled=!chegou();const existente=await buscarFoto(id);if(existente){img.src=existente.imagem;img.style.display='block';cel.classList.add('feita')}input.onchange=()=>{if(!chegou()){alert('Primeiro aperte “Cheguei na loja” para liberar as fotos.');input.value='';return}const arq=input.files[0];if(!arq)return;const leitor=new FileReader();leitor.onload=()=>{reduzirFoto(leitor.result,async fotoLeve=>{await salvarFoto(id,{promotor:promotorAtual.nome,data:rotaAtual.data,codigo_loja:String(loja.codigo),nome_loja:loja.nome,fornecedor:forn,momento,imagem:fotoLeve,registrado_em:new Date().toISOString(),localizacao:await pegarLocalizacao(),enviado:false});img.src=fotoLeve;img.style.display='block';cel.classList.add('feita');alert('Foto '+momento+' guardada neste aparelho.');enviarFotosPendentes()})};leitor.readAsDataURL(arq)};grade.appendChild(cel)}div.appendChild(grade)}
 const linhaAcoes=document.createElement('div');linhaAcoes.className='fotos';
@@ -74,7 +150,7 @@ btnTerminei.onclick=()=>{const c=JSON.parse(localStorage.getItem(chaveCheck)||'{
 mostrarCheck();linhaAcoes.appendChild(btnCheguei);linhaAcoes.appendChild(btnTerminei);div.insertBefore(linhaAcoes,avisoTrava.nextSibling);
 const btnFechada=document.createElement('button');btnFechada.className='secundario pequeno';btnFechada.textContent='Loja fechada / não consegui visitar';
 btnFechada.onclick=()=>{const motivo=prompt('Qual o motivo? Ex.: loja fechada, sem o produto, responsável ausente.');if(motivo===null)return;if(!motivo.trim()){alert('Escreva o motivo para registrar.');return}const hora=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});localStorage.setItem(chaveNaoVisitada,JSON.stringify({motivo:motivo.trim(),hora}));mostrarNaoVisitada();enviarRegistro(loja,'nao_visitada',{motivo:motivo.trim(),hora});alert('Loja marcada como não visitada e enviada ao gestor.');desenharRota()};
-div.appendChild(btnFechada);
+div.appendChild(btnFechada);const btnValidade=document.createElement('button');btnValidade.className='secundario';btnValidade.textContent='⚠️ Produto com validade curta';const boxValidade=document.createElement('div');btnValidade.onclick=()=>mostrarValidade(boxValidade,loja);div.appendChild(btnValidade);div.appendChild(boxValidade);
 btnEnviar=document.createElement('button');btnEnviar.className='verde';btnEnviar.textContent='Enviar para a Minassal';
 btnEnviar.onclick=async()=>{btnEnviar.disabled=true;btnEnviar.textContent='Enviando...';try{await enviarFotosPendentes();const textoObs=localStorage.getItem(chaveObs)||'';if(textoObs)await enviarObservacao(loja,textoObs);const c=JSON.parse(localStorage.getItem(chaveCheck)||'{}');await enviarRegistro(loja,'envio_manual',c);btnEnviar.textContent='Enviado para a Minassal \u2713';alert('Loja enviada para a Minassal.')}catch(e){btnEnviar.disabled=false;btnEnviar.textContent='Enviar para a Minassal';alert('N\u00e3o consegui enviar agora. Confira a internet e tente de novo.')}};
 div.appendChild(btnEnviar);aplicarTrava();
